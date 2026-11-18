@@ -16,5 +16,6 @@
     },
     "raw_data_dir": "data/raw",
     "extracted_file": "data/movies.jsonl",
-    "index_file": "data/index.json"
+    "index_file": "data/index.json",
+    "wiki_dump_file": "data/wiki/enwiki-20261101-pages-articles-multistream1.xml-p1p41242"
 }

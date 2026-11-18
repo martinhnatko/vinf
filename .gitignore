@@ -1,8 +1,10 @@
 /app/data/raw/*
+/app/data/spark/
+/app/data/wiki/
 
 poznamky.txt
 
-for-llm/*
+course-web/*
 
 prednasky/*
 

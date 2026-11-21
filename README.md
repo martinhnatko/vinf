@@ -220,3 +220,45 @@ Skutočné príklady úspešných spojení:
 Medzi skutočné nejednoznačné RT kľúče patria `Alone (2020)`, `American Woman (2019)` a `Ava (2017)`, každý s dvoma RT záznamami. V aktuálnom wiki diele tieto kľúče nemajú kandidáta (`wiki_candidates = null`). Režim vypíše pôvodné názvy, roky, URL a počty kandidátov, aby bolo zrejmé, na ktorej strane vzniká nejednoznačnosť.
 
 Porovnanie všetkých pôvodných RT polí pred a po JOIN-e cez `exceptAll()` v oboch smeroch našlo 0 rozdielov. Samostatné malé testovacie dáta overili rozdielne roky rovnakého názvu, duplicity na oboch stranách, chýbajúce kľúče, zachovanie významových zátvoriek a počítanie unikátnych wiki page ID.
+
+## PyLucene index a konzolové vyhľadávanie
+
+Po spustení Docker Desktop použite z koreňa projektu obraz z prednášky. Príkazy nižšie odkazujú na obraz overený na Apple Silicon s PyLucene 10.0.0.
+
+```bash
+image=coady/pylucene@sha256:4a37ca24019a9f1d2d94196323ccc8d7b465174d9229b2328429749989d4d05e
+docker pull "$image"
+export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
+source app/.venv/bin/activate
+python app/spark_pipeline.py lucene-export
+docker run --rm -v "$PWD/app:/app" --entrypoint python "$image" /app/lucene_indexer.py
+docker run --rm -it -v "$PWD/app:/app:ro" --entrypoint python "$image" /app/lucene_searcher.py
+```
+
+Spark exportuje `enriched_movies` do súborov JSONL v `app/data/spark/lucene_input/`. Indexer vytvorí jeden Lucene dokument na film a uloží index do `app/data/spark/lucene_index/`. Index obnovte po zmene vstupných dát. Searcher otvára existujúci index na čítanie. Ak vynecháte dopyt, môžete zadávať viac dopytov a skončiť prázdnym riadkom.
+
+Základné vyhľadávanie používa `title`, `synopsis` a `plot` so `StandardAnalyzer` a BM25. Prepínač `--baseline` nastaví ako predvolené polia iba `title` a `synopsis`, aby sa dali porovnať rovnaké dopyty so starým vyhľadávačom. Pri explicitnom výbere poľa rozhoduje syntax dopytu.
+
+Použitie argumentov v `lucene_searcher.py` ukazuje tabuľka.
+
+| Druh dopytu | Argumenty |
+| --- | --- |
+| Fulltext | `'dream subconscious secrets'` |
+| Boolean AND a OR | `'batman AND joker'`, `'batman OR joker'` |
+| Fráza | `'"time travel"'` |
+| Rozsah rokov | `--year 2000 2010 '*:*'` |
+| Rozsah hodnotenia | `--popcornmeter 80 100 '*:*'` |
+| Fuzzy | `'interstelar~'` |
+| Konkrétne pole | `'directors:"christopher nolan"'`, `'plot:"roy batty"'` |
+| Žáner | `--genre 'Sci-Fi' 'deckard'` |
+| Podrobnosti výsledku | `--details 'plot:"roy batty"'` |
+
+Na porovnanie spustite rovnaký dopyt vo všetkých troch režimoch.
+
+```bash
+python app/searcher.py
+docker run --rm -v "$PWD/app:/app:ro" --entrypoint python "$image" /app/lucene_searcher.py --baseline 'dream subconscious secrets'
+docker run --rm -v "$PWD/app:/app:ro" --entrypoint python "$image" /app/lucene_searcher.py 'dream subconscious secrets'
+```
+
+V starom vyhľadávači vyberte IDF `1` (classic) a skórovanie `2` (cosine), potom zadajte rovnaký dopyt. Na ukážku prínosu Wikipédie porovnajte obidva režimy Lucene pri `roy batty`. S poľom `plot` sa Blade Runner objaví v prvej desiatke.

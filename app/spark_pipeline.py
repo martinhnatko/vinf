@@ -516,11 +516,23 @@ def join_movies(spark, config_path):
     print(f"[DONE] {output_count} enriched RT records -> {output_path}")
 
 
+def export_for_lucene(spark, config_path):
+    directory = config_path.parent / "data/spark"
+    input_path = directory / "enriched_movies"
+    output_path = directory / "lucene_input"
+
+    #export one JSON object per line so the PyLucene container needs no Spark
+    movies = spark.read.parquet(str(input_path))
+    writer = movies.write.mode("overwrite")
+    writer.json(str(output_path))
+    print(f"[DONE] Lucene input -> {output_path}")
+
+
 def main():
     #choose the processing step
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "step", choices=["check", "rt", "wiki", "wiki-movies", "join"],
+        "step", choices=["check", "rt", "wiki", "wiki-movies", "join", "lucene-export"],
         nargs="?", default="check"
     )
     args = parser.parse_args()
@@ -550,6 +562,8 @@ def main():
             extract_wiki(spark, config_path, config)
         elif args.step == "join":
             join_movies(spark, config_path)
+        elif args.step == "lucene-export":
+            export_for_lucene(spark, config_path)
         else:
             #read each JSONL line as one DataFrame row
             movies = spark.read.json(str(input_path))

@@ -170,4 +170,53 @@ Overené na našom jednom diele dumpu:
 
 Infobox je jednoduchý filter, nie záruka samostatného filmu. Vo vzorke vybral aj `Carry On (franchise)` a `Why We Fight`, pri ktorých naše pravidlá nenašli rok. Tieto záznamy zachováme s `wiki_year = null`; pri plánovanom JOIN-e podľa názvu a roku sa automaticky nepripoja.
 
-JOIN s Rotten Tomatoes bude nasledovať.
+## JOIN Rotten Tomatoes a Wikipédie
+
+Režim `join` používa existujúce Parquet datasety `rt_movies` a `wiki_movies`. Po nastavení Javy a aktivovaní prostredia spustite z koreňa projektu:
+
+```bash
+python app/spark_pipeline.py join
+```
+
+Názvy na oboch stranách prevedieme na malé písmená, zjednotíme medzery a bežné varianty apostrofov a pomlčiek. Z názvu Wikipédie navyše odstránime koncové rozlíšenie `(film)` alebo `(YEAR ...film)`, napríklad `(1997 film)` či `(2021 American film)`. Ostatné zátvorky a interpunkciu zachováme. Pôvodné názvy vo výstupe nemeníme.
+
+Matching key je dvojica `match_title` a `match_year`. RT rok musí byť rovnaký ako `wiki_year`; nepoužívame toleranciu rokov ani fuzzy matching. Chýbajúci alebo prázdny názov, chýbajúci rok a Wikipedia záznam bez page ID sa automaticky nepárujú.
+
+Spark cez `groupBy()` spočíta RT aj wiki záznamy pre každý kľúč. Povolené sú iba kľúče s `rt_candidates = 1` a `wiki_candidates = 1`. Ak má rovnakú dvojicu viac RT filmov alebo viac wiki záznamov, nevyberáme náhodného kandidáta. Pri nejednoznačnosti zachováme RT filmy bez pripojených wiki polí.
+
+Na záver použijeme DataFrame `LEFT JOIN` medzi všetkými RT filmami a wiki záznamami s povolenými kľúčmi. Výstup obsahuje všetky pôvodné RT polia a navyše `wiki_page_id`, `wiki_title`, `plot`, `budget`, `box_office`. Pri nespárovaných filmoch sú tieto polia `null`. Pomocné matching stĺpce do výsledného datasetu neukladáme.
+
+Výstupy:
+
+- `app/data/spark/enriched_movies/` – obohatené filmy vo formáte Parquet.
+- `app/data/spark/join_stats.json` – vstupné a výstupné počty, spojené a nespárované RT filmy, unikátne wiki page ID a počet nejednoznačných kľúčov.
+
+Opakované spustenie prepíše tieto dva výstupy. Počet výsledných riadkov sa kontroluje oproti počtu vstupných RT filmov. Počet unikátnych pripojených Wikipedia stránok počítame cez `select("wiki_page_id").distinct().count()` nad úspešnými spojeniami.
+
+Overené výsledky pre súčasný jeden diel wiki dumpu:
+
+| Metrika | Počet |
+| --- | ---: |
+| Vstupné RT filmy | 20 250 |
+| Vstupné wiki články s filmovým infoboxom | 123 |
+| Výstupné RT filmy | 20 250 |
+| Úspešne spojené RT filmy | 60 |
+| Unikátne pripojené wiki page ID | 60 |
+| Nespárované RT filmy | 20 190 |
+| Nejednoznačné kľúče zastúpené v RT dátach | 20 |
+
+Nespárovanie pri tomto malom wiki datasete neznamená, že film nemá článok na Wikipédii. Dôvodom môže byť aj rozdielny názov či rok, napríklad festivalová premiéra oproti lokálnemu vydaniu.
+
+Skutočné príklady úspešných spojení:
+
+| RT názov | Rok | Wiki názov | Wiki page ID |
+| --- | ---: | --- | ---: |
+| 12 Monkeys | 1995 | 12 Monkeys | 30575 |
+| Barry Lyndon | 1975 | Barry Lyndon | 4227 |
+| Batman | 1966 | Batman (1966 film) | 4727 |
+| Batman | 1989 | Batman (1989 film) | 4726 |
+| Batman & Robin | 1997 | Batman & Robin (film) | 4729 |
+
+Medzi skutočné nejednoznačné RT kľúče patria `Alone (2020)`, `American Woman (2019)` a `Ava (2017)`, každý s dvoma RT záznamami. V aktuálnom wiki diele tieto kľúče nemajú kandidáta (`wiki_candidates = null`). Režim vypíše pôvodné názvy, roky, URL a počty kandidátov, aby bolo zrejmé, na ktorej strane vzniká nejednoznačnosť.
+
+Porovnanie všetkých pôvodných RT polí pred a po JOIN-e cez `exceptAll()` v oboch smeroch našlo 0 rozdielov. Samostatné malé testovacie dáta overili rozdielne roky rovnakého názvu, duplicity na oboch stranách, chýbajúce kľúče, zachovanie významových zátvoriek a počítanie unikátnych wiki page ID.

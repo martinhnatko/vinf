@@ -212,6 +212,7 @@ class Crawler:
 
 
 if __name__ == "__main__":
-    config_path = Path(__file__).with_name("config.json")
+    #config.json is one folder above this script
+    config_path = Path(__file__).resolve().parent.parent / "config.json"
     crawler = Crawler(config_path)
     crawler.crawl()

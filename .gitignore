@@ -1,5 +1,6 @@
 /app/data/raw/*
 /app/data/spark/
+/app/data/spark_part1_backup/
 /app/data/wiki/
 
 poznamky.txt

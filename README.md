@@ -11,10 +11,10 @@ Projekt na predmet VINF: vlastný crawler, extractor, invertovaný index s raw T
 ```bash
 git clone https://github.com/martinhnatko/vinf.git
 cd vinf
-python3 app/crawler.py
-python3 app/extractor.py
-python3 app/indexer.py
-python3 app/searcher.py
+python3 app/rotten_tomatoes/crawler.py
+python3 app/rotten_tomatoes/extractor.py
+python3 app/tfidf_search/indexer.py
+python3 app/tfidf_search/searcher.py
 ```
 
 | Skript | Úloha a výstup |
@@ -33,7 +33,7 @@ Konfigurácia je v [`app/config.json`](app/config.json). Cesty k dátam sa vyhod
 Repozitár obsahuje `app/data/movies.jsonl` aj `app/data/index.json`. Po naklonovaní repozitára preto na vyskúšanie vyhľadávania stačí:
 
 ```bash
-python3 app/searcher.py
+python3 app/tfidf_search/searcher.py
 ```
 
 Surové HTML nie sú súčasťou repozitára. Pri obnove dát najprv spustite crawler; extractor a indexer prepíšu existujúce dátové súbory.
@@ -54,7 +54,7 @@ Pred spustením nastavte v aktuálnom termináli cestu k Jave a aktivujte prostr
 ```bash
 export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
 source app/.venv/bin/activate
-python app/spark_pipeline.py
+python app/spark_jobs/run.py
 ```
 
 Skript spustí Spark v režime `local[*]`, načíta JSONL podľa `app/config.json`, vypíše počet filmov a zobrazí päť záznamov (názov, rok a režiséri). Nad aktuálnymi dátami očakávame `[COUNT] 20250 movies`.
@@ -66,7 +66,7 @@ Tento krok overuje lokálne prostredie a načítanie dát.
 Po nastavení Javy a aktivovaní prostredia spustite z koreňa projektu:
 
 ```bash
-python app/spark_pipeline.py rt
+python app/spark_jobs/run.py rt
 ```
 
 Skript vytvorí zoznam ciest k HTML súborom z adresára `raw_data_dir` a Spark ho rozdelí na partície pomocou `parallelize()`. V `mapPartitions()` vytvorí jeden existujúci `Extractor` na partíciu, načíta príslušné HTML súbory a pre každý zavolá `extract()`. Na driveri je iba zoznam ciest, obsah HTML čítajú workery. Kód extractora a konfiguráciu sprístupní workerom cez `addPyFile()` a `addFile()`.
@@ -83,23 +83,23 @@ Režim `local[*]` spracúva partície paralelne na tomto počítači.
 
 ## Načítanie Wikipedia XML dumpu
 
-Na prvé overenie používame jeden diel anglického dumpu zo snapshotu `20261101`: `enwiki-20261101-pages-articles-multistream1.xml-p1p41242.bz2`. Je to testovací diel, nie celá Wikipedia. Zdroj: [Wikimedia dump](https://dumps.wikimedia.org/enwiki/20261101/enwiki-20261101-pages-articles-multistream1.xml-p1p41242.bz2).
+Používame celý anglický dump `pages-articles-multistream` zo snapshotu `20261101`: 71 súborov `.bz2`, spolu 27 019 462 663 B. Zdroj: [Wikimedia dumps](https://dumps.wikimedia.org/enwiki/20261101/).
 
-Stiahnutie a rozbalenie z koreňa projektu:
+Stiahnutie z koreňa projektu:
 
 ```bash
-mkdir -p app/data/wiki
-curl --fail --location --user-agent 'VINF-SchoolProject/1.0' --output app/data/wiki/enwiki-20261101-pages-articles-multistream1.xml-p1p41242.bz2 https://dumps.wikimedia.org/enwiki/20261101/enwiki-20261101-pages-articles-multistream1.xml-p1p41242.bz2
-bzip2 -dk app/data/wiki/enwiki-20261101-pages-articles-multistream1.xml-p1p41242.bz2
+python3 app/wikipedia/download_dump.py
 ```
 
-`bzip2 -dk` rozbaľuje priebežne na disk a ponechá komprimovaný súbor. Rozbalený XML súbor má názov končiaci `xml-p1p41242`; cestu k nemu obsahuje `wiki_dump_file` v `app/config.json`.
+Skript načíta zoznam súborov z `dumpstatus.json`, sťahuje ich postupne do `wiki_dump_dir` z `app/config.json` (`app/data/wiki/parts/`) a každý overí cez md5. Už stiahnuté súbory preskočí, takže sa dá po prerušení spustiť znova. Súbory nerozbaľujeme, Spark číta `.bz2` priamo.
 
 Po nastavení Javy a aktivovaní prostredia:
 
 ```bash
-python app/spark_pipeline.py wiki
+python app/spark_jobs/run.py wiki
 ```
+
+Na rýchlu ukážku nad jedným dielom pridajte `--wiki-file app/data/wiki/parts/NAZOV_DIELU.bz2`.
 
 Spark používa vstavaný XML reader s `rowTag="page"`: jeden riadok DataFrame zodpovedá celému `<page>`, aj keď článok zaberá veľa riadkov XML. Explicitná schéma načíta názov, namespace, page ID, redirect a text revízie. Režim `FAILFAST` zastaví spracovanie pri chybe XML namiesto tichého zahodenia záznamu.
 
@@ -123,7 +123,7 @@ Tieto počty zahŕňajú rôzne témy, nie iba filmy. Výsledky a tri krátke uk
 Po nastavení Javy a aktivovaní prostredia:
 
 ```bash
-python app/spark_pipeline.py wiki-movies
+python app/spark_jobs/run.py wiki-movies
 ```
 
 Spark vynechá redirecty a stránky mimo hlavného namespace. Filmy vyberie podľa tohto REGEXu nad wikitextom prevedeným na malé písmená:
@@ -175,7 +175,7 @@ Infobox je jednoduchý filter, nie záruka samostatného filmu. Vo vzorke vybral
 Režim `join` používa existujúce Parquet datasety `rt_movies` a `wiki_movies`. Po nastavení Javy a aktivovaní prostredia spustite z koreňa projektu:
 
 ```bash
-python app/spark_pipeline.py join
+python app/spark_jobs/run.py join
 ```
 
 Názvy na oboch stranách prevedieme na malé písmená, zjednotíme medzery a bežné varianty apostrofov a pomlčiek. Z názvu Wikipédie navyše odstránime koncové rozlíšenie `(film)` alebo `(YEAR ...film)`, napríklad `(1997 film)` či `(2021 American film)`. Ostatné zátvorky a interpunkciu zachováme. Pôvodné názvy vo výstupe nemeníme.
@@ -230,35 +230,54 @@ image=coady/pylucene@sha256:4a37ca24019a9f1d2d94196323ccc8d7b465174d9229b2328429
 docker pull "$image"
 export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
 source app/.venv/bin/activate
-python app/spark_pipeline.py lucene-export
-docker run --rm -v "$PWD/app:/app" --entrypoint python "$image" /app/lucene_indexer.py
-docker run --rm -it -v "$PWD/app:/app:ro" --entrypoint python "$image" /app/lucene_searcher.py
+python app/spark_jobs/run.py lucene-export
+docker run --rm -v "$PWD/app:/app" --entrypoint python "$image" /app/lucene_search/lucene_indexer.py
+docker run --rm -it -v "$PWD/app:/app:ro" --entrypoint python "$image" /app/lucene_search/lucene_searcher.py --mode full
 ```
 
-Spark exportuje `enriched_movies` do súborov JSONL v `app/data/spark/lucene_input/`. Indexer vytvorí jeden Lucene dokument na film a uloží index do `app/data/spark/lucene_index/`. Index obnovte po zmene vstupných dát. Searcher otvára existujúci index na čítanie. Ak vynecháte dopyt, môžete zadávať viac dopytov a skončiť prázdnym riadkom.
+Spark exportuje `enriched_movies` do súborov JSONL v `app/data/spark/lucene_input/`. Indexer vytvorí jeden Lucene dokument na film a uloží index do `app/data/spark/lucene_index/`. Index obnovte po zmene vstupných dát. Searcher otvorí existujúci index na čítanie a pýta sa na dopyty, kým nezadáte prázdny riadok.
 
-Základné vyhľadávanie používa `title`, `synopsis` a `plot` so `StandardAnalyzer` a BM25. Prepínač `--baseline` nastaví ako predvolené polia iba `title` a `synopsis`, aby sa dali porovnať rovnaké dopyty so starým vyhľadávačom. Pri explicitnom výbere poľa rozhoduje syntax dopytu.
-
-Použitie argumentov v `lucene_searcher.py` ukazuje tabuľka.
-
-| Druh dopytu | Argumenty |
+| Súbor | Úloha |
 | --- | --- |
-| Fulltext | `'dream subconscious secrets'` |
-| Boolean AND a OR | `'batman AND joker'`, `'batman OR joker'` |
-| Fráza | `'"time travel"'` |
-| Rozsah rokov | `--year 2000 2010 '*:*'` |
-| Rozsah hodnotenia | `--popcornmeter 80 100 '*:*'` |
-| Fuzzy | `'interstelar~'` |
-| Konkrétne pole | `'directors:"christopher nolan"'`, `'plot:"roy batty"'` |
-| Žáner | `--genre 'Sci-Fi' 'deckard'` |
-| Podrobnosti výsledku | `--details 'plot:"roy batty"'` |
+| `lucene_fields.py` | Spoločné cesty, zoznamy polí a režimy vyhľadávania. |
+| `lucene_indexer.py` | Vytvorí index. |
+| `lucene_searcher.py` | Konzolové vyhľadávanie. |
+| `compare.py` | Porovnanie starého TF-IDF a troch režimov Lucene. |
 
-Na porovnanie spustite rovnaký dopyt vo všetkých troch režimoch.
+Polia indexu:
+
+| Pole | Typ | Použitie |
+| --- | --- | --- |
+| `title`, `synopsis`, `plot` | TextField | fulltext |
+| `directors`, `actors`, `screenwriters`, `producers`, `production_companies`, `genres` | TextField, jedna hodnota pre každé meno/žáner | fulltext, napr. `actors:"tom hanks"` |
+| `year` | StringField | rozsah `year:[2000 TO 2010]` |
+| `popcornmeter`, `url`, `wiki_page_id`, `wiki_title`, `budget`, `box_office` | StoredField | iba zobrazenie |
+
+`year` je StringField, pretože `QueryParser` porovnáva rozsah lexikograficky. Roky majú vždy štyri číslice, preto je textové poradie rovnaké ako číselné.
+
+Režim `--mode` určuje polia pre slová bez názvu poľa:
+
+| Režim | Predvolené polia |
+| --- | --- |
+| `baseline` | `title`, `synopsis` (rovnaké dáta ako starý TF-IDF) |
+| `wiki` | + `plot` z Wikipédie |
+| `full` (predvolený) | + `directors`, `actors` |
+
+Všetky typy dopytov sa píšu priamo do dopytu a spracuje ich `QueryParser`:
+
+| Druh dopytu | Príklad |
+| --- | --- |
+| Fulltext (OR) | `dream subconscious secrets` |
+| Boolean | `batman AND joker`, `batman OR joker`, `batman NOT joker` |
+| Fráza | `"time travel"` |
+| Fuzzy | `interstelar~` |
+| Konkrétne pole | `directors:"christopher nolan"`, `plot:"roy batty"` |
+| Rozsah | `genres:horror AND year:[1975 TO 1980]` |
+
+Porovnanie so starým vyhľadávačom (classic IDF + cosine) na otázkach z prvého odovzdania:
 
 ```bash
-python app/searcher.py
-docker run --rm -v "$PWD/app:/app:ro" --entrypoint python "$image" /app/lucene_searcher.py --baseline 'dream subconscious secrets'
-docker run --rm -v "$PWD/app:/app:ro" --entrypoint python "$image" /app/lucene_searcher.py 'dream subconscious secrets'
+docker run --rm -v "$PWD/app:/app" --entrypoint python "$image" /app/lucene_search/compare.py
 ```
 
-V starom vyhľadávači vyberte IDF `1` (classic) a skórovanie `2` (cosine), potom zadajte rovnaký dopyt. Na ukážku prínosu Wikipédie porovnajte obidva režimy Lucene pri `roy batty`. S poľom `plot` sa Blade Runner objaví v prvej desiatke.
+Skript vypíše DokuWiki tabuľky s poradím očakávaného filmu a časmi (priemer 20 opakovaní). Úplné top 10 zoznamy uloží do `app/data/spark/lucene_comparison.json`.

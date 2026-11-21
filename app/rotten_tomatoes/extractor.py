@@ -216,7 +216,8 @@ def remove_duplicates(output_path):
 
 
 def main():
-    config_path = Path(__file__).with_name("config.json")
+    #config.json is one folder above this script
+    config_path = Path(__file__).resolve().parent.parent / "config.json"
     extractor = Extractor(config_path)
     files = sorted(extractor.raw_data_dir.glob("*.html"))
     if not files:

@@ -75,7 +75,8 @@ class Searcher:
 
 
 def main():
-    config_path = Path(__file__).with_name("config.json")
+    #config.json is one folder above this script
+    config_path = Path(__file__).resolve().parent.parent / "config.json"
 
     while True:
         idf_choice = input(

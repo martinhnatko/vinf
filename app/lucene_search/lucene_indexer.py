@@ -2,7 +2,7 @@ import json #read movies exported by Spark
 
 import lucene #PyLucene, runs Java Lucene from Python
 
-from lucene_fields import DISPLAY_FIELDS, INDEX_DIR, INPUT_DIR, LIST_FIELDS, TEXT_FIELDS
+from lucene_fields import INDEX_DIR, INPUT_DIR, STORED_FIELDS, STRING_FIELDS, TEXT_FIELDS, TEXT_LIST_FIELDS
 
 
 def create_document(movie):
@@ -18,20 +18,21 @@ def create_document(movie):
             document.add(TextField(name, value, Field.Store.YES))
 
     #the same field can be added more times, once for every person or genre
-    for name in LIST_FIELDS:
+    for name in TEXT_LIST_FIELDS:
         values = movie.get(name)
         if not values:
             continue
         for value in values:
             document.add(TextField(name, value, Field.Store.YES))
 
-    #StringField: the whole year is one term, used for year:[2000 TO 2010]
-    year = movie.get("year")
-    if year is not None:
-        document.add(StringField("year", str(year), Field.Store.YES))
+    #StringField: the whole value is one term, used for year:[2000 TO 2010]
+    for name in STRING_FIELDS:
+        value = movie.get(name)
+        if value is not None:
+            document.add(StringField(name, str(value), Field.Store.YES))
 
     #StoredField: saved for printing results, not searchable
-    for name in DISPLAY_FIELDS:
+    for name in STORED_FIELDS:
         value = movie.get(name)
         if value is not None:
             document.add(StoredField(name, str(value)))

@@ -32,7 +32,7 @@ def print_results(searcher, query):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["baseline", "wiki", "full"], default="full")
+    parser.add_argument("--mode", choices=["baseline", "full"], default="full")
     args = parser.parse_args()
 
     if not INDEX_DIR.is_dir():

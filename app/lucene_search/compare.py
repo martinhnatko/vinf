@@ -90,7 +90,7 @@ def main():
         milliseconds = measure_ms(tfidf_top10, tfidf_searcher, text)
         result["variants"]["tfidf"] = {"top10": titles, "ms": milliseconds}
 
-        for mode in ["baseline", "wiki", "full"]:
+        for mode in ["baseline", "full"]:
             query_parser = MultiFieldQueryParser(SEARCH_MODES[mode], analyzer)
             query_parser = QueryParserBase.cast_(query_parser)
 
@@ -112,8 +112,8 @@ def main():
         json.dump(results, file, ensure_ascii=False, indent=2)
 
     #print a DokuWiki table with the rank of the expected movie
-    variants = ["tfidf", "baseline", "wiki", "full"]
-    print("^ Dopyt ^ Očakávaný film ^ TF-IDF ^ Lucene baseline ^ Lucene wiki ^ Lucene full ^")
+    variants = ["tfidf", "baseline", "full"]
+    print("^ Dopyt ^ Očakávaný film ^ TF-IDF ^ Lucene baseline ^ Lucene full ^")
     for result in results:
         row = "| " + result["query"] + " | " + result["expected"] + " |"
         for variant in variants:
@@ -122,7 +122,7 @@ def main():
         print(row)
 
     print()
-    print("^ Dopyt ^ TF-IDF [ms] ^ Lucene baseline [ms] ^ Lucene wiki [ms] ^ Lucene full [ms] ^")
+    print("^ Dopyt ^ TF-IDF [ms] ^ Lucene baseline [ms] ^ Lucene full [ms] ^")
     for result in results:
         row = "| " + result["query"] + " |"
         for variant in variants:

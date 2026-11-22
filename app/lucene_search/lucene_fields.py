@@ -7,11 +7,13 @@ INPUT_DIR = APP_DIR / "data/spark/lucene_input"
 INDEX_DIR = APP_DIR / "data/spark/lucene_index"
 
 
-#one text value per movie, analyzed into words for full-text search
+#the list names say which Lucene field type the indexer uses
+
+#TextField, one text per movie, split into words for full-text search
 TEXT_FIELDS = ["title", "synopsis", "plot"]
 
-#lists of values, every name or genre is added as a separate value
-LIST_FIELDS = [
+#TextField, a list of values, every name or genre is added separately
+TEXT_LIST_FIELDS = [
     "directors",
     "actors",
     "screenwriters",
@@ -20,8 +22,11 @@ LIST_FIELDS = [
     "genres"
 ]
 
-#values that are only shown in results, it is not possible to search them
-DISPLAY_FIELDS = [
+#StringField, the whole value is one term, used for ranges like year:[2000 TO 2010]
+STRING_FIELDS = ["year"]
+
+#StoredField, only shown in results, it is not possible to search them
+STORED_FIELDS = [
     "popcornmeter",
     "url",
     "wiki_page_id",
@@ -32,9 +37,8 @@ DISPLAY_FIELDS = [
 
 
 #fields searched by a query without a field name, for example: time travel
-#each mode adds one change, so we can compare what caused a different result
+#baseline uses the same fields as the old TF-IDF index, full adds wiki plot and people
 SEARCH_MODES = {
     "baseline": ["title", "synopsis"],
-    "wiki": ["title", "synopsis", "plot"],
     "full": ["title", "synopsis", "plot", "directors", "actors"]
 }

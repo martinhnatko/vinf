@@ -23,6 +23,15 @@ def start_spark():
     builder = SparkSession.builder
     builder = builder.master("local[*]")
     builder = builder.appName("VINF")
+
+    #in local mode the driver and all workers share one Java process,
+    #the default 1 GB was not enough for the whole Wikipedia dump
+    builder = builder.config("spark.driver.memory", "8g")
+
+    #Spark parts talk to each other over the network, even on one computer,
+    #use localhost instead of the Wi-Fi address, which can drop the connection
+    builder = builder.config("spark.driver.host", "127.0.0.1")
+    builder = builder.config("spark.driver.bindAddress", "127.0.0.1")
     spark = builder.getOrCreate()
 
     #show warnings and errors instead of detailed Spark logs

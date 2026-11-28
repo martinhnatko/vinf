@@ -86,28 +86,73 @@ def parse_usd(text):
 
 
 def wiki_field(text, name):
-    #spaces and tabs after = must not cross into the next line
-    pattern = r"^\|[ \t]*" + name + r"[ \t]*=[ \t]*(.*)"
-    match = re.search(pattern, text, flags=re.MULTILINE | re.IGNORECASE)
-    if match:
-        return match.group(1).strip()
+    #value of one infobox line, for example "| director = [[Ridley Scott]]"
+    lines = text.split("\n")
+    for i in range(len(lines)):
+        if not re.match(r"\|\s*" + name + r"\s*=", lines[i], flags=re.IGNORECASE):
+            continue
+        value = lines[i].split("=", 1)[1]
+
+        #a list can continue on the next lines, every item starts with *
+        for next_line in lines[i + 1:]:
+            if not next_line.strip().startswith("*"):
+                break
+            value += "\n" + next_line
+        return value.strip()
     return None
+
+
+def wiki_list(text, name):
+    #names from one infobox field, for example
+    #"{{Plainlist|\n* [[Harrison Ford]]\n* [[Rutger Hauer]]" -> ["Harrison Ford", "Rutger Hauer"]
+    value = wiki_field(text, name)
+    if not value:
+        return []
+
+    #[[Page|label]] -> label, [[Page]] -> Page
+    value = re.sub(r"\[\[([^\]|]*\|)?([^\]]*)\]\]", r"\2", value)
+
+    #list templates like {{ubl|A|B}} or {{Plainlist|...}}: keep only the items
+    value = re.sub(r"\{\{\s*(ubl|[a-z ]*list)\s*\|", "|", value, flags=re.IGNORECASE)
+
+    #other templates like {{efn|a note}} are removed
+    value = re.sub(r"\{\{[^{}]*\}\}", "", value)
+    value = value.replace("}}", "")
+
+    #items are separated by |, a new line or <br>
+    names = []
+    for item in re.split(r"\||\n|<br\s*/?>", value):
+        item = clean_wiki_text(item.replace("*", ""))
+        if item and item not in names:
+            names.append(item)
+    return names
 
 
 def find_year(title, lead):
     #prefer a year in the title, for example Titanic (1997 film)
     title_year = re.search(r"\((\d{4}) .*film\)$", title)
     if title_year:
-        return int(title_year.group(1)), "title"
+        return int(title_year.group(1))
 
     #otherwise use the first four-digit year in the released line
     released = wiki_field(lead, "released")
     if released:
         release_year = re.search(r"\b\d{4}\b", released)
         if release_year:
-            return int(release_year.group()), "released"
+            return int(release_year.group())
 
-    return None, None
+    return None
+
+
+def find_runtime(lead):
+    #"117 minutes" -> 117, the first number before "min"
+    runtime = clean_wiki_text(wiki_field(lead, "runtime"))
+    if not runtime:
+        return None
+    minutes = re.search(r"(\d+)\s*min", runtime)
+    if minutes:
+        return int(minutes.group(1))
+    return None
 
 
 def find_plot(text):
@@ -147,15 +192,28 @@ def extract_wiki_movies(rows):
         box_office = clean_wiki_text(box_office)
         box_office = parse_usd(box_office)
 
-        year, year_source = find_year(row.wiki_title, lead)
+        year = find_year(row.wiki_title, lead)
         plot = find_plot(text)
+        runtime = find_runtime(lead)
+
+        #people and companies, the names of fields RT uses get the prefix wiki_
+        directors = wiki_list(lead, "director")
+        actors = wiki_list(lead, "starring")
+        screenwriters = wiki_list(lead, "writer") + wiki_list(lead, "screenplay")
+        producers = wiki_list(lead, "producer")
+        companies = wiki_list(lead, "studio") + wiki_list(lead, "production_companies")
 
         yield {
             "wiki_page_id": row.wiki_page_id,
             "wiki_title": row.wiki_title,
             "wiki_year": year,
-            "wiki_year_source": year_source,
             "plot": plot,
             "budget": budget,
-            "box_office": box_office
+            "box_office": box_office,
+            "wiki_runtime_minutes": runtime,
+            "wiki_directors": directors,
+            "wiki_actors": actors,
+            "wiki_screenwriters": screenwriters,
+            "wiki_producers": producers,
+            "wiki_production_companies": companies
         }

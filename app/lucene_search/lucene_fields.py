@@ -26,8 +26,8 @@ TEXT_LIST_FIELDS = [
 #source:wiki finds films only on Wikipedia, -source:wiki hides them
 STRING_FIELDS = ["source"]
 
-#IntPoint, a whole number for ranges like year:[2000 TO 2010] or year>=2000
-INT_POINT_FIELDS = ["year"]
+#IntPoint, a whole number for ranges like year:[2000 TO 2010] or runtime_minutes<=90
+INT_POINT_FIELDS = ["year", "runtime_minutes"]
 
 #LongPoint, a larger whole number (box office can be over 2 billion dollars)
 #both are in US dollars, for example budget:[100000000 TO *] or box_office>=1000000000

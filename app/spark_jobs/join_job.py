@@ -5,6 +5,10 @@ from pyspark.sql import functions #normalize titles and count records
 from common import save_json #save statistics
 
 
+#fields with a list of names both in RT and on Wikipedia (there with the prefix wiki_)
+LIST_FIELDS = ["directors", "actors", "screenwriters", "producers", "production_companies"]
+
+
 def normalize_title(title):
     #use the same case, punctuation variants and whitespace on both sides
     title = functions.lower(title)
@@ -128,7 +132,28 @@ def join_movies(spark, app_dir):
     source = source.when(has_rt, "rt")
     source = source.otherwise("wiki")
     enriched = enriched.withColumn("source", source)
-    enriched = enriched.drop("from_rt", "wiki_year", "wiki_year_source")
+    enriched = enriched.drop("from_rt", "wiki_year")
+
+    #lists: RT names + Wikipedia names, every name only once
+    #a missing list becomes an empty list, so array_union always gets two lists
+    empty_list = functions.array().cast("array<string>")
+    for name in LIST_FIELDS:
+        rt_names = functions.coalesce(functions.col(name), empty_list)
+        wiki_names = functions.coalesce(functions.col("wiki_" + name), empty_list)
+        all_names = functions.array_union(rt_names, wiki_names)
+
+        #only for statistics: did Wikipedia add a name that RT did not have?
+        added = functions.size(all_names) > functions.size(rt_names)
+        enriched = enriched.withColumn("added_" + name, added)
+        enriched = enriched.withColumn(name, all_names)
+        enriched = enriched.drop("wiki_" + name)
+
+    #runtime is one number: RT value first, Wikipedia only when RT has none
+    added = functions.col("runtime_minutes").isNull() & functions.col("wiki_runtime_minutes").isNotNull()
+    enriched = enriched.withColumn("added_runtime_minutes", added)
+    runtime = functions.coalesce("runtime_minutes", "wiki_runtime_minutes")
+    enriched = enriched.withColumn("runtime_minutes", runtime)
+    enriched = enriched.drop("wiki_runtime_minutes")
     enriched = enriched.cache()
 
     #every pair joins two records into one, nothing may be duplicated or lost
@@ -159,8 +184,16 @@ def join_movies(spark, app_dir):
         "ambiguous_key_count": ambiguous_count
     }
 
-    #save enriched records and statistics in separate files
-    writer = enriched.write.mode("overwrite")
+    #how many films got new values from Wikipedia
+    helper_columns = []
+    for name in LIST_FIELDS + ["runtime_minutes"]:
+        added_count = enriched.filter("added_" + name).count()
+        stats["wiki_added_" + name + "_count"] = added_count
+        helper_columns.append("added_" + name)
+
+    #save enriched records without the helper columns, statistics in a separate file
+    output = enriched.drop(*helper_columns)
+    writer = output.write.mode("overwrite")
     writer.parquet(str(output_path))
     save_json(stats, stats_path)
     print(json.dumps(stats, indent=2))

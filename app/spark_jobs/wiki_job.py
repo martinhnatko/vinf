@@ -23,10 +23,15 @@ WIKI_MOVIE_SCHEMA = """
     wiki_page_id bigint,
     wiki_title string,
     wiki_year int,
-    wiki_year_source string,
     plot string,
     budget bigint,
-    box_office bigint
+    box_office bigint,
+    wiki_runtime_minutes int,
+    wiki_directors array<string>,
+    wiki_actors array<string>,
+    wiki_screenwriters array<string>,
+    wiki_producers array<string>,
+    wiki_production_companies array<string>
 """
 
 
@@ -162,8 +167,15 @@ def extract_wiki(spark, app_dir, config, wiki_file):
     stats["unique_page_id_count"] = unique_count
 
     #count how many films have each extracted attribute
-    for field in ["plot", "budget", "box_office", "wiki_year"]:
-        has_value = functions.col(field).isNotNull()
+    fields = ["plot", "budget", "box_office", "wiki_year", "wiki_runtime_minutes"]
+    list_fields = ["wiki_directors", "wiki_actors", "wiki_screenwriters",
+                   "wiki_producers", "wiki_production_companies"]
+    for field in fields + list_fields:
+        #a list counts only when it has at least one name
+        if field in list_fields:
+            has_value = functions.size(field) > 0
+        else:
+            has_value = functions.col(field).isNotNull()
         with_value = movies.filter(has_value)
         value_count = with_value.count()
         stats["with_" + field] = value_count

@@ -76,4 +76,4 @@ docker run --rm -it -v "$PWD/app:/app:ro" --entrypoint python "$image" /app/luce
 docker run --rm -v "$PWD/app:/app" --entrypoint python "$image" /app/lucene_search/compare.py
 ```
 
-Príklady dopytov: `time travel`, `batman AND joker`, `plot:"roy batty"`, `interstelar~`, `year:[2000 TO 2010]`, `year>=2000`, `budget:[100000000 TO *]`, `box_office>=1000000000`, `batman -source:wiki`. Prázdny riadok ukončí vyhľadávanie.
+Príklady dopytov: `time travel`, `batman AND joker`, `plot:"roy batty"`, `interstelar~`, `year:[2000 TO 2010]`, `year>=2000`, `budget:[100000000 TO *]`, `box_office>=1000000000`. Prázdny riadok ukončí vyhľadávanie.

@@ -22,13 +22,6 @@ QUERIES = [
     ["roy batty", "Blade Runner (1982)"]
 ]
 
-#lucene_rt searches only RT films, the same films as the old TF-IDF index
-#lucene searches all films, also the ones only on Wikipedia
-LUCENE_VARIANTS = [
-    ["lucene_rt", True],
-    ["lucene", False]
-]
-
 #how many times every query runs when measuring time
 REPEATS = 20
 
@@ -99,18 +92,14 @@ def main():
         milliseconds = measure_ms(tfidf_top10, tfidf_searcher, text)
         result["variants"]["tfidf"] = {"top10": titles, "ms": milliseconds}
 
-        for name, only_rt in LUCENE_VARIANTS:
-            #escape characters like ? so the question is plain text, not a wildcard
-            query_text = QueryParserUtil.escape(text)
+        #escape characters like ? so the question is plain text, not a wildcard
+        query_text = QueryParserUtil.escape(text)
+        query = query_parser.parse(query_text, None)
 
-            #+(...) the question must match, -source:wiki removes films only on Wikipedia
-            if only_rt:
-                query_text = "+(" + query_text + ") -source:wiki"
-            query = query_parser.parse(query_text, None)
-
-            titles = lucene_top10(index_searcher, query)
-            milliseconds = measure_ms(lucene_top10, index_searcher, query)
-            result["variants"][name] = {"top10": titles, "ms": milliseconds}
+        #Lucene searches all films, from RT and also the ones only on Wikipedia
+        titles = lucene_top10(index_searcher, query)
+        milliseconds = measure_ms(lucene_top10, index_searcher, query)
+        result["variants"]["lucene"] = {"top10": titles, "ms": milliseconds}
 
         results.append(result)
 
@@ -122,8 +111,8 @@ def main():
         json.dump(results, file, ensure_ascii=False, indent=2)
 
     #print a DokuWiki table with the rank of the expected movie
-    variants = ["tfidf", "lucene_rt", "lucene"]
-    header = "^ TF-IDF ^ Lucene (RT) ^ Lucene (RT + wiki) ^"
+    variants = ["tfidf", "lucene"]
+    header = "^ TF-IDF ^ Lucene ^"
     print("^ Dopyt ^ Očakávaný film " + header)
     for result in results:
         row = "| " + result["query"] + " | " + result["expected"] + " |"

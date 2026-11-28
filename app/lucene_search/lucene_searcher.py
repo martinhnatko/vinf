@@ -69,7 +69,6 @@ def main():
     print(f"Default fields: {', '.join(DEFAULT_FIELDS)}")
     print("Examples: \"time travel\" | batman AND joker | interstelar~ | year:[2000 TO 2010]")
     print("          year>=2000 | budget:[100000000 TO *] | box_office>=1000000000")
-    print("          source:wiki (only Wikipedia) | batman -source:wiki (without Wikipedia only films)")
 
     #ask for queries until the user enters an empty line
     while True:

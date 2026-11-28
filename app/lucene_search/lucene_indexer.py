@@ -2,12 +2,14 @@ import json #read movies exported by Spark
 
 import lucene #PyLucene, runs Java Lucene from Python
 
-from lucene_fields import INDEX_DIR, INPUT_DIR, STORED_FIELDS, STRING_FIELDS, TEXT_FIELDS, TEXT_LIST_FIELDS
+from lucene_fields import INDEX_DIR, INPUT_DIR, INT_POINT_FIELDS, LONG_POINT_FIELDS
+from lucene_fields import STORED_FIELDS, STRING_FIELDS, TEXT_FIELDS, TEXT_LIST_FIELDS
 
 
 def create_document(movie):
     #Java classes can be imported only after lucene.initVM()
-    from org.apache.lucene.document import Document, Field, StoredField, StringField, TextField
+    from org.apache.lucene.document import Document, Field, IntPoint, LongPoint
+    from org.apache.lucene.document import StoredField, StringField, TextField
 
     document = Document()
 
@@ -25,11 +27,26 @@ def create_document(movie):
         for value in values:
             document.add(TextField(name, value, Field.Store.YES))
 
-    #StringField: the whole value is one term, used for year:[2000 TO 2010]
+    #StringField: the whole value is one term, not split into words
     for name in STRING_FIELDS:
         value = movie.get(name)
         if value is not None:
-            document.add(StringField(name, str(value), Field.Store.YES))
+            document.add(StringField(name, value, Field.Store.YES))
+
+    #IntPoint and LongPoint: numbers for ranges like year:[2000 TO 2010]
+    #a Point field is only searchable, StoredField with the same name keeps it for printing
+    for name in INT_POINT_FIELDS:
+        value = movie.get(name)
+        if value is not None:
+            document.add(IntPoint(name, int(value)))
+            document.add(StoredField(name, int(value)))
+
+    for name in LONG_POINT_FIELDS:
+        value = movie.get(name)
+        if value is not None:
+            document.add(LongPoint(name, int(value)))
+            #stored as text, PyLucene would choose the int version and break numbers over 2 billion
+            document.add(StoredField(name, str(value)))
 
     #StoredField: saved for printing results, not searchable
     for name in STORED_FIELDS:

@@ -4,7 +4,7 @@ import time #measure search time
 
 import lucene #PyLucene, runs Java Lucene from Python
 
-from lucene_fields import APP_DIR, INDEX_DIR, SEARCH_MODES
+from lucene_fields import APP_DIR, INDEX_DIR, create_query_parser
 
 #the old searcher from the first part of the project is in another folder
 sys.path.append(str(APP_DIR / "tfidf_search"))
@@ -12,13 +12,21 @@ from searcher import Searcher
 
 
 #questions from the first submission and the movie we expect
+#the year is needed, Wikipedia has more films with the same title
 QUERIES = [
-    ["matthew mcconaughey travels through a wormhole movie", "Interstellar"],
-    ["movie about a serial killer who uses the seven deadly sins", "Seven"],
-    ["thief entering people's dreams to steal secrets movie", "Inception"],
-    ["which movie is about the physicist from the manhattan project who built the atomic bomb?", "Oppenheimer"],
-    ["movie about jordan belfort", "The Wolf of Wall Street"],
-    ["roy batty", "Blade Runner"]
+    ["matthew mcconaughey travels through a wormhole movie", "Interstellar (2014)"],
+    ["movie about a serial killer who uses the seven deadly sins", "Seven (1995)"],
+    ["thief entering people's dreams to steal secrets movie", "Inception (2010)"],
+    ["which movie is about the physicist from the manhattan project who built the atomic bomb?", "Oppenheimer (2023)"],
+    ["movie about jordan belfort", "The Wolf of Wall Street (2013)"],
+    ["roy batty", "Blade Runner (1982)"]
+]
+
+#lucene_rt searches only RT films, the same films as the old TF-IDF index
+#lucene searches all films, also the ones only on Wikipedia
+LUCENE_VARIANTS = [
+    ["lucene_rt", True],
+    ["lucene", False]
 ]
 
 #how many times every query runs when measuring time
@@ -59,7 +67,7 @@ def find_rank(titles, expected):
     #position of the expected movie in the top 10, or "-" when missing
     rank = 1
     for title in titles:
-        if title.startswith(expected + " ("):
+        if title == expected:
             return str(rank)
         rank += 1
     return "-"
@@ -73,7 +81,7 @@ def main():
     from java.nio.file import Paths
     from org.apache.lucene.analysis.standard import StandardAnalyzer
     from org.apache.lucene.index import DirectoryReader
-    from org.apache.lucene.queryparser.classic import MultiFieldQueryParser, QueryParserBase
+    from org.apache.lucene.queryparser.flexible.standard import QueryParserUtil
     from org.apache.lucene.search import IndexSearcher
     from org.apache.lucene.store import FSDirectory
 
@@ -81,6 +89,7 @@ def main():
     reader = DirectoryReader.open(directory)
     index_searcher = IndexSearcher(reader)
     analyzer = StandardAnalyzer()
+    query_parser = create_query_parser(analyzer)
 
     results = []
     for text, expected in QUERIES:
@@ -90,17 +99,18 @@ def main():
         milliseconds = measure_ms(tfidf_top10, tfidf_searcher, text)
         result["variants"]["tfidf"] = {"top10": titles, "ms": milliseconds}
 
-        for mode in ["baseline", "full"]:
-            query_parser = MultiFieldQueryParser(SEARCH_MODES[mode], analyzer)
-            query_parser = QueryParserBase.cast_(query_parser)
-
+        for name, only_rt in LUCENE_VARIANTS:
             #escape characters like ? so the question is plain text, not a wildcard
-            escaped = QueryParserBase.escape(text)
-            query = query_parser.parse(escaped)
+            query_text = QueryParserUtil.escape(text)
+
+            #+(...) the question must match, -source:wiki removes films only on Wikipedia
+            if only_rt:
+                query_text = "+(" + query_text + ") -source:wiki"
+            query = query_parser.parse(query_text, None)
 
             titles = lucene_top10(index_searcher, query)
             milliseconds = measure_ms(lucene_top10, index_searcher, query)
-            result["variants"][mode] = {"top10": titles, "ms": milliseconds}
+            result["variants"][name] = {"top10": titles, "ms": milliseconds}
 
         results.append(result)
 
@@ -112,8 +122,9 @@ def main():
         json.dump(results, file, ensure_ascii=False, indent=2)
 
     #print a DokuWiki table with the rank of the expected movie
-    variants = ["tfidf", "baseline", "full"]
-    print("^ Dopyt ^ Očakávaný film ^ TF-IDF ^ Lucene baseline ^ Lucene full ^")
+    variants = ["tfidf", "lucene_rt", "lucene"]
+    header = "^ TF-IDF ^ Lucene (RT) ^ Lucene (RT + wiki) ^"
+    print("^ Dopyt ^ Očakávaný film " + header)
     for result in results:
         row = "| " + result["query"] + " | " + result["expected"] + " |"
         for variant in variants:
@@ -122,7 +133,7 @@ def main():
         print(row)
 
     print()
-    print("^ Dopyt ^ TF-IDF [ms] ^ Lucene baseline [ms] ^ Lucene full [ms] ^")
+    print("^ Dopyt [ms] " + header)
     for result in results:
         row = "| " + result["query"] + " |"
         for variant in variants:

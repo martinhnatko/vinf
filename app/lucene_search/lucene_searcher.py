@@ -1,8 +1,6 @@
-import argparse #choose the search mode
-
 import lucene #PyLucene, runs Java Lucene from Python
 
-from lucene_fields import INDEX_DIR, SEARCH_MODES
+from lucene_fields import DEFAULT_FIELDS, INDEX_DIR, create_query_parser
 
 
 def print_results(searcher, query):
@@ -19,22 +17,33 @@ def print_results(searcher, query):
         movie = stored_fields.document(hit.doc)
         title = movie.get("title")
         year = movie.get("year")
-        print(f"{rank}. {title} ({year}) | score: {hit.score:.3f}")
-        print("   " + movie.get("url"))
+        source = movie.get("source")
+        print(f"{rank}. {title} ({year}) | source: {source} | score: {hit.score:.3f}")
+
+        #films only on Wikipedia have no RT url, show the Wikipedia link instead
+        wiki_title = movie.get("wiki_title")
+        url = movie.get("url")
+        if url:
+            print("   " + url)
+        else:
+            print("   https://en.wikipedia.org/wiki/" + wiki_title.replace(" ", "_"))
 
         #show which Wikipedia page was joined to this movie
-        wiki_title = movie.get("wiki_title")
         if wiki_title:
             print("   wiki: " + wiki_title)
+
+        #budget and box office in US dollars, printed with thousands separators
+        budget = movie.get("budget")
+        if budget:
+            print(f"   budget: ${int(budget):,}")
+        box_office = movie.get("box_office")
+        if box_office:
+            print(f"   box office: ${int(box_office):,}")
 
         rank += 1
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["baseline", "full"], default="full")
-    args = parser.parse_args()
-
     if not INDEX_DIR.is_dir():
         raise SystemExit("Index not found. Run lucene_indexer.py first.")
 
@@ -43,7 +52,6 @@ def main():
     from java.nio.file import Paths
     from org.apache.lucene.analysis.standard import StandardAnalyzer
     from org.apache.lucene.index import DirectoryReader
-    from org.apache.lucene.queryparser.classic import MultiFieldQueryParser, QueryParserBase
     from org.apache.lucene.search import IndexSearcher
     from org.apache.lucene.store import FSDirectory
 
@@ -55,15 +63,13 @@ def main():
     #the same analyzer as in the indexer, otherwise words would not match
     analyzer = StandardAnalyzer()
 
-    #words without a field name are searched in the fields of the chosen mode
-    fields = SEARCH_MODES[args.mode]
-    query_parser = MultiFieldQueryParser(fields, analyzer)
+    #words without a field name are searched in DEFAULT_FIELDS
+    query_parser = create_query_parser(analyzer)
 
-    #PyLucene would call the static parse() method without this cast
-    query_parser = QueryParserBase.cast_(query_parser)
-
-    print(f"Mode: {args.mode}, default fields: {', '.join(fields)}")
+    print(f"Default fields: {', '.join(DEFAULT_FIELDS)}")
     print("Examples: \"time travel\" | batman AND joker | interstelar~ | year:[2000 TO 2010]")
+    print("          year>=2000 | budget:[100000000 TO *] | box_office>=1000000000")
+    print("          source:wiki (only Wikipedia) | batman -source:wiki (without Wikipedia only films)")
 
     #ask for queries until the user enters an empty line
     while True:
@@ -71,9 +77,9 @@ def main():
         if not text:
             break
 
-        #QueryParser understands AND, OR, "phrases", fuzzy~, field:value and ranges
+        #the second argument is the default field, None means use DEFAULT_FIELDS
         try:
-            query = query_parser.parse(text)
+            query = query_parser.parse(text, None)
         except lucene.JavaError:
             print("Invalid query")
             continue

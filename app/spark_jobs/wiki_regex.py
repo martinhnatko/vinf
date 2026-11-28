@@ -43,6 +43,48 @@ def clean_wiki_text(text):
     return text
 
 
+#US dollars: $, US$ or USD$, then a number, an optional range and million/billion
+#(?<![A-Za-z]) skips other dollars like A$ (Australian) or CA$ (Canadian)
+USD_PATTERN = (
+    r"(?<![A-Za-z])(?:USD?)?\$\s*(\d[\d,]*(?:\.\d+)?)"
+    r"(?:\s*(?:[–−-]|to)\s*\$?[\d,.]+)?"
+    r"\s*(million|billion)?"
+)
+
+
+def parse_usd(text):
+    #convert text like "$30 million" or "$5–7 million" to a whole number of dollars
+    #other currencies (€, £, A$, crore...) need an exchange rate, so they return None
+    if not text:
+        return None
+
+    #templates like {{USD|6 million}}, {{nbsp}} or {{endash}} become plain text
+    text = re.sub(r"\{\{(USD|US\$)\|", "$", text, flags=re.IGNORECASE)
+    text = re.sub(r"\{\{(endash|ndash)\}\}", "–", text, flags=re.IGNORECASE)
+    text = re.sub(r"\{\{[a-z]+\}\}", " ", text, flags=re.IGNORECASE)
+    text = text.replace("}}", "")
+
+    match = re.search(USD_PATTERN, text, flags=re.IGNORECASE)
+    if not match:
+        return None
+
+    #a range like $5–7 million keeps the lower value
+    number = float(match.group(1).replace(",", ""))
+    unit = match.group(2)
+
+    #"$878,000–$1 million": million belongs to the second number, not to 878,000
+    if unit and number < 1000:
+        if unit.lower() == "million":
+            number = number * 1_000_000
+        if unit.lower() == "billion":
+            number = number * 1_000_000_000
+
+    #values below $1,000 are mistakes in the article, for example "$5.4" without million
+    if number < 1000:
+        return None
+    return int(number)
+
+
 def wiki_field(text, name):
     #spaces and tabs after = must not cross into the next line
     pattern = r"^\|[ \t]*" + name + r"[ \t]*=[ \t]*(.*)"
@@ -97,11 +139,13 @@ def extract_wiki_movies(rows):
         lead = text[infobox.start():]
         lead = lead.split("\n==", 1)[0]
 
-        #keep financial values as text, without converting currencies
+        #financial values as whole US dollars, other currencies become None
         budget = wiki_field(lead, "budget")
         budget = clean_wiki_text(budget)
+        budget = parse_usd(budget)
         box_office = wiki_field(lead, "gross")
         box_office = clean_wiki_text(box_office)
+        box_office = parse_usd(box_office)
 
         year, year_source = find_year(row.wiki_title, lead)
         plot = find_plot(text)

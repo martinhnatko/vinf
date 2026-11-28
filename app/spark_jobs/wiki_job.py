@@ -25,8 +25,8 @@ WIKI_MOVIE_SCHEMA = """
     wiki_year int,
     wiki_year_source string,
     plot string,
-    budget string,
-    box_office string
+    budget bigint,
+    box_office bigint
 """
 
 

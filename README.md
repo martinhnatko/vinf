@@ -69,11 +69,11 @@ image=coady/pylucene@sha256:4a37ca24019a9f1d2d94196323ccc8d7b465174d9229b2328429
 # vytvorí index -> app/data/spark/lucene_index/
 docker run --rm -v "$PWD/app:/app" --entrypoint python "$image" /app/lucene_search/lucene_indexer.py
 
-# interaktívne vyhľadávanie, --mode baseline | full (predvolené full)
+# interaktívne vyhľadávanie
 docker run --rm -it -v "$PWD/app:/app:ro" --entrypoint python "$image" /app/lucene_search/lucene_searcher.py
 
 # porovnanie so starým TF-IDF indexom -> app/data/spark/lucene_comparison.json
 docker run --rm -v "$PWD/app:/app" --entrypoint python "$image" /app/lucene_search/compare.py
 ```
 
-Príklady dopytov: `time travel`, `batman AND joker`, `plot:"roy batty"`, `interstelar~`, `year:[2000 TO 2010]`. Prázdny riadok ukončí vyhľadávanie.
+Príklady dopytov: `time travel`, `batman AND joker`, `plot:"roy batty"`, `interstelar~`, `year:[2000 TO 2010]`, `year>=2000`, `budget:[100000000 TO *]`, `box_office>=1000000000`, `batman -source:wiki`. Prázdny riadok ukončí vyhľadávanie.
